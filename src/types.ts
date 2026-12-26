@@ -44,6 +44,7 @@ export interface KimiModel {
 export interface KimiCapabilities {
   toolCalling: boolean | number;
   imageInput: boolean;
+  videoInput?: boolean;
   thinking: boolean;
   canDisableThinking: boolean;
   supportsPreservedThinking: boolean;
@@ -119,20 +120,33 @@ export interface KimiUsage {
   completion_tokens?: number;
   total_tokens?: number;
   prompt_cache_hit_tokens?: number;
+  cached_tokens?: number;
+  prompt_tokens_details?: {
+    cached_tokens?: number;
+    cache_write_tokens?: number;
+  };
+  completion_tokens_details?: {
+    reasoning_tokens?: number;
+  };
 }
+
+export type KimiReasoningEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface KimiChatRequest {
   model: string;
   messages: KimiMessage[];
   stream: true;
+  stream_options?: { include_usage: boolean };
+  prompt_cache_options?: { mode: "implicit"; ttl: "5m" | "1h" };
   max_tokens?: number;
+  max_completion_tokens?: number;
   tools?: KimiToolDefinition[];
-  tool_choice?: "auto" | "none";
+  tool_choice?: "auto" | "none" | "required";
   thinking?: {
     type: "enabled" | "disabled";
     keep?: "all";
   };
-  reasoning_effort?: "low" | "high" | "max";
+  reasoning_effort?: KimiReasoningEffort;
 }
 
 /** Options passed to the SSE stream parser. */

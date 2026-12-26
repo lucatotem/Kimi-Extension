@@ -10,12 +10,17 @@ const PLATFORM_MODEL_IDS = [
   "kimi-k3.1-pro",
   "kimi-k3.1-pro-highspeed",
   "kimi-k3",
+];
+
+const ACCOUNT_MODEL_IDS = [
+  "kimi-k3.2-flash",
   "kimi-k2.7-code",
   "kimi-k2.7-code-highspeed",
   "kimi-k2.6",
 ];
 
 const KIMI_CODE_MODEL_IDS = [
+  "k3.2-flash",
   "k3.1-pro",
   "k3.1-pro-highspeed",
   "k3",
@@ -24,16 +29,49 @@ const KIMI_CODE_MODEL_IDS = [
   "kimi-for-coding-highspeed",
 ];
 
-test("platform mode exposes only the complete Platform catalog", () => {
-  const ids = mergeDiscoveredModels(undefined, "platform").map((model) => model.modelId);
-
-  assert.deepEqual(ids, PLATFORM_MODEL_IDS);
+test("Platform adds restricted Flash and legacy K2 only for accounts that report them", () => {
+  for (const discovery of [undefined, [], [{ id: "kimi-k3" }]]) {
+    assert.deepEqual(mergeDiscoveredModels(discovery, "platform").map((m) => m.modelId), PLATFORM_MODEL_IDS);
+  }
+  for (const id of ACCOUNT_MODEL_IDS) {
+    const models = mergeDiscoveredModels([{ id }, { id }], "platform");
+    assert.equal(models.length, PLATFORM_MODEL_IDS.length + 1);
+    assert.equal(models.filter((m) => m.modelId === id).length, 1);
+  }
 });
 
-test("Kimi Code mode exposes all six native Code model IDs", () => {
+test("Kimi Code mode exposes all seven native Code model IDs", () => {
   const ids = mergeDiscoveredModels(undefined, "kimiCode").map((model) => model.modelId);
 
   assert.deepEqual(ids, KIMI_CODE_MODEL_IDS);
+});
+
+test("Flash uses native IDs with 1M context, vision, tools and always-on thinking", () => {
+  for (const [catalog, id] of [["platform", "kimi-k3.2-flash"], ["kimiCode", "k3.2-flash"]]) {
+    const models = mergeDiscoveredModels([{ id }], catalog);
+    const flash = models.find((m) => m.modelId === id);
+    assert.equal(flash.displayName, "Kimi K3.2 Flash");
+    assert.equal(flash.contextLength, 1048576);
+    assert.equal(flash.capabilities.imageInput, true);
+    assert.equal(flash.capabilities.videoInput, true);
+    assert.equal(flash.capabilities.toolCalling, 128);
+    assert.equal(flash.capabilities.alwaysThinking, true);
+    assert.equal(flash.capabilities.canDisableThinking, false);
+    assert.equal(flash.capabilities.supportsPreservedThinking, true);
+    assert.equal(flash.capabilities.defaultReasoningEffort, catalog === "platform" ? "max" : "high");
+  }
+});
+
+test("discovery narrows media support without changing the bundled Code models", () => {
+  const [limited] = mergeDiscoveredModels([
+    { id: "k3.2-flash", supports_video_in: false, supports_image_in: true, context_length: 262144 },
+  ], "kimiCode");
+  assert.equal(limited.capabilities.videoInput, false);
+  assert.equal(limited.capabilities.imageInput, true);
+  assert.equal(limited.maxInputTokens, 262144);
+  const defaults = mergeDiscoveredModels(undefined, "kimiCode");
+  assert.equal(defaults[0].capabilities.videoInput, true);
+  assert.equal(defaults.find((m) => m.modelId === "k3-256k").capabilities.videoInput, false);
 });
 
 test("Kimi Code discovery updates known aliases without creating duplicates", () => {
@@ -89,7 +127,7 @@ test("custom mode includes native IDs from both official catalogs", () => {
     mergeDiscoveredModels(undefined, "custom").map((model) => model.modelId),
   );
 
-  for (const id of [...PLATFORM_MODEL_IDS, ...KIMI_CODE_MODEL_IDS]) {
+  for (const id of [...PLATFORM_MODEL_IDS, ...ACCOUNT_MODEL_IDS, ...KIMI_CODE_MODEL_IDS]) {
     assert.equal(ids.has(id), true, `missing ${id}`);
   }
 });
@@ -99,7 +137,7 @@ test("the default override map covers every bundled native ID", () => {
   const manifest = require("../package.json");
   assert.deepEqual(manifest.contributes.configuration.properties["kimi-copilot.modelIdOverrides"].default, overrides);
 
-  for (const id of [...PLATFORM_MODEL_IDS, ...KIMI_CODE_MODEL_IDS]) {
+  for (const id of [...PLATFORM_MODEL_IDS, ...ACCOUNT_MODEL_IDS, ...KIMI_CODE_MODEL_IDS]) {
     assert.equal(overrides[id], id);
   }
 });
@@ -157,7 +195,7 @@ test("discovery respects account context limits without changing bundled default
   const limited = models.find((model) => model.modelId === "k3.1-pro");
   assert.equal(limited.maxInputTokens, 262144);
   assert.equal(limited.maxOutputTokens, 262144);
-  assert.equal(mergeDiscoveredModels(undefined, "kimiCode")[0].maxInputTokens, 1048576);
+  assert.equal(mergeDiscoveredModels(undefined, "kimiCode").find((m) => m.modelId === "k3.1-pro").maxInputTokens, 1048576);
 });
 
 test("discovery ignores malformed IDs and invalid context limits", () => {
@@ -165,7 +203,7 @@ test("discovery ignores malformed IDs and invalid context limits", () => {
     const models = mergeDiscoveredModels([null, {}, { id: 42 }, { id: " " },
       { id: "k3.1-pro", object: "model", context_length }], "kimiCode");
     assert.equal(models.length, KIMI_CODE_MODEL_IDS.length);
-    assert.equal(models[0].contextLength, 1048576);
+    assert.equal(models.find((m) => m.modelId === "k3.1-pro").contextLength, 1048576);
   }
 });
 

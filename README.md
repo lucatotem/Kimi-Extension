@@ -12,9 +12,10 @@ Repository: https://github.com/lucatotem/Kimi-Extension
 - API key storage through VS Code SecretStorage
 - Optional one-time import from `KIMI_API_KEY` or `MOONSHOT_API_KEY`
 - A switchable API mode for Kimi Platform, Kimi Code Plan, or custom proxies
-- Complete endpoint-specific model catalogs for Kimi Platform and Kimi Code
+- K3.2 Flash on Kimi Code and on Platform accounts with access
 - Native Copilot thinking blocks for Kimi `reasoning_content`
-- Tool calls and tool results for agent mode
+- Agent tools, including required tool calls on Kimi Platform K3 models
+- Platform prompt cache duration and streamed token usage
 - Image and video content for Kimi models that support multimodal input
 - Optional model discovery through Kimi's `/v1/models` endpoint
 - Model ID overrides for compatible proxies
@@ -23,12 +24,13 @@ Repository: https://github.com/lucatotem/Kimi-Extension
 
 The picker follows the catalog of the active endpoint. Equivalent models use different API IDs on the two services, so the extension keeps the catalogs separate and sends the native ID shown below.
 
-Catalog verified on October 26, 2026 against the official [Platform model list](https://platform.kimi.ai/docs/models), [parameter reference](https://platform.kimi.ai/docs/api/models-overview), and [Kimi Code model configuration](https://www.kimi.com/code/docs/en/kimi-code/models.html).
+Catalog checked on December 26, 2026 against the [Platform model list](https://platform.kimi.ai/docs/models), [K3.2 Flash guide](https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart), [parameter reference](https://platform.kimi.ai/docs/api/models-overview), and [Kimi Code model configuration](https://www.kimi.com/code/docs/en/kimi-code/models.html).
 
 ### Kimi Platform
 
 | Model | API ID | Use for |
 | --- | --- | --- |
+| Kimi K3.2 Flash | `kimi-k3.2-flash` | Fast everyday tasks, image and video input, agent tools, and 1M context. Limited access. |
 | Kimi K3.1 Pro | `kimi-k3.1-pro` | Latest flagship with vision, tools, adjustable reasoning, and 1M context. |
 | Kimi K3.1 Pro Highspeed | `kimi-k3.1-pro-highspeed` | The same capabilities with faster output. |
 | Kimi K3 | `kimi-k3` | Previous flagship with vision, adjustable reasoning, and 1M context. |
@@ -38,24 +40,23 @@ Catalog verified on October 26, 2026 against the official [Platform model list](
 
 Kimi K2.5 and every Moonshot V1 variant were retired on August 31, 2026 and are excluded from the bundled picker and official discovery results. Older K2 preview/thinking models, `kimi-latest`, and `kimi-thinking-preview` are also excluded.
 
-Platform K2.6 and K2.7 Code models are still available, so they remain selectable and are labeled with their planned December 2026 retirement. Kimi says these models will stop being enabled for newly registered users on October 31, 2026 and are planned to retire by the end of December. Use K3.1 Pro for new integrations.
+**Account-specific models** appear only when Platform returns their IDs from `/v1/models`. This includes K3.2 Flash during limited rollout and K2.6 and K2.7 Code variants for eligible accounts registered before November 1, 2026. Kimi expects to retire these K2 models in late December. Enable discovery and run `Kimi: Refresh Models` after gaining access. If discovery is off or unavailable, the Platform picker contains K3.1 Pro, K3.1 Pro Highspeed, and K3.
 
 ### Kimi Code Plan
 
 | Model | API ID | Availability |
 | --- | --- | --- |
+| Kimi K3.2 Flash | `k3.2-flash` | Plus / Andante and above. Up to 1M context with image and video input. |
 | Kimi K3.1 Pro | `k3.1-pro` | Plus / Moderato and above; 1M context requires Pro / Allegretto and above. |
 | Kimi K3.1 Pro Highspeed | `k3.1-pro-highspeed` | Pro / Allegretto and above; up to 1M context. |
-| Kimi K3 | `k3` | Plus / Moderato and above; 1M context requires Pro / Allegretto and above. |
-| Kimi K3 256K | `k3-256k` | Plus / Moderato and above; fixed 256K context and no video input. |
+| Kimi K3 | `k3` | Retiring soon. Plus / Moderato and above. 1M context requires Pro / Allegretto and above. |
+| Kimi K3 256K | `k3-256k` | Retiring soon. Plus / Moderato and above. Fixed 256K context and no video input. |
 | Kimi K2.8 Preview | `kimi-for-coding` | Plus and above on new plans, Andante and above on legacy plans; up to 1M context. |
 | Kimi K2.7 Code High-Speed | `kimi-for-coding-highspeed` | Pro / Allegretto and above; 256K context. |
 
 `kimi-for-coding` now serves **K2.8 Preview**, replacing K2.7 Code without changing the API ID. It supports `low`, `high`, and `max` reasoning effort, with `max` as the default. Go plans do not include coding quota.
 
-Kimi Code does not expose K2.6, K2.5, or Moonshot V1 as selectable API models. Kimi Platform does not expose the `kimi-for-coding` aliases. The extension therefore shows every documented model available on the active service rather than offering entries that the endpoint will reject.
-
-When an API key is configured, the extension also merges models returned by the active endpoint's `GET /v1/models` response. This allows newly released models to appear without an extension update. Discovery updates account-specific context limits when provided; bundled limits represent the maximum supported context and do not grant plan access. Custom proxies can still expose older models through discovery if they host them themselves.
+Discovery adds new models from the active endpoint and applies reported context limits and media restrictions. The bundled limits are maximums. Your plan determines access. Custom proxies can use either set of native IDs and can also expose retired models through discovery.
 
 ## API Modes
 
@@ -64,7 +65,7 @@ Use `Kimi: Switch API Mode` or the `kimi-copilot.apiMode` setting to choose the 
 | Mode | Endpoint | Key command | Notes |
 | --- | --- | --- | --- |
 | Kimi Platform (Pay as you go) | `https://api.moonshot.ai/v1` | `Kimi: Set API Key` | Default mode for existing pay-as-you-go API keys. |
-| Kimi Code Plan | `https://api.kimi.com/coding/v1` | `Kimi: Set Kimi Code API Key` | Offers the six documented Kimi Code model IDs and uses a separate subscription key. |
+| Kimi Code Plan | `https://api.kimi.com/coding/v1` | `Kimi: Set Kimi Code API Key` | Offers seven Kimi Code model IDs and uses a separate subscription key. |
 | Custom Base URL | `kimi-copilot.baseUrl` | `Kimi: Set API Key` | For OpenAI-compatible proxies or manually configured endpoints. |
 
 Switching modes does not delete stored keys. The regular pay-as-you-go key is stored separately from the Kimi Code key, so users can move between modes without re-entering the other key.
@@ -77,7 +78,7 @@ To use a Kimi Code subscription plan:
 2. Choose `Kimi Code Plan`.
 3. Run `Kimi: Set Kimi Code API Key`.
 4. Run `Kimi: Refresh Models` or reload VS Code.
-5. Pick K3.1 Pro, K3.1 Pro Highspeed, K3, K3 256K, K2.8 Preview, or K2.7 Code High-Speed according to your membership tier.
+5. Pick a model included in your plan, such as Kimi K3.2 Flash.
 
 To use the pay-as-you-go Kimi Platform:
 
@@ -108,13 +109,22 @@ The Copilot model picker shows a Thinking control where Kimi supports it:
 | Value | Kimi request |
 | --- | --- |
 | None | `thinking: { "type": "disabled" }` on Platform K2.6 and supported Code models. Code K3 / K3 256K / K2.7 High-Speed route to K2.8 Preview without thinking. |
-| Low | `reasoning_effort: "low"` on K3.1 Pro, K3, and Code K2.8 Preview. |
-| High | `reasoning_effort: "high"` where supported; otherwise enables thinking where configurable. |
-| Max | `reasoning_effort: "max"` where supported; otherwise enables preserved thinking where configurable. |
+| On | Enables thinking on Platform K2.6 and Code K2.7 High-Speed. |
+| Low | `reasoning_effort: "low"` on K3.2 Flash, K3.1 Pro, K3, and Code K2.8 Preview. |
+| Medium | `reasoning_effort: "medium"` on Platform K3.2 Flash only. |
+| High | `reasoning_effort: "high"` where supported. |
+| Extra High | `reasoning_effort: "xhigh"` on Platform K3.2 Flash only. |
+| Max | `reasoning_effort: "max"` where supported. Enables preserved thinking on Platform K2.6. |
 
-K3.1 Pro always thinks on both endpoints. Platform K3 and Platform K2.7 Code also always think. The picker never offers None for these models. K3.1 Pro and K3 default to `max` on Platform and `high` on Code; Code K2.8 Preview defaults to `max`. Code K2.7 High-Speed does not support adjustable reasoning effort.
+K3.2 Flash and K3.1 Pro always think on both endpoints. Platform K3 and Platform K2.7 Code also always think. The picker never offers None for these models. All K3 variants default to `max` on Platform and `high` on Code. Code K2.8 Preview defaults to `max`. Code K2.7 High-Speed has an on/off control.
 
-Start a new chat after switching models or reasoning effort, especially when moving to K3.1 Pro, as recommended by Kimi's documentation.
+Start a new chat when switching models or reasoning effort. Changing either can invalidate the prompt cache.
+
+## Platform caching and usage
+
+Kimi Platform K3 models automatically cache eligible prompt prefixes. The extension keeps the API default of five minutes. For longer pauses between turns, you can set `kimi-copilot.promptCacheTtl` to `1h`. The longer duration costs more per cache write. See [Kimi's caching guide](https://platform.kimi.ai/docs/guide/context-caching) for billing and renewal details.
+
+The extension requests final usage from Platform streams and passes cache reads, cache writes, and reasoning token counts to Copilot when available. It leaves cache options unset on Kimi Code and third-party proxies.
 
 ## Commands
 
@@ -138,7 +148,8 @@ Start a new chat after switching models or reasoning effort, especially when mov
 | --- | --- | --- |
 | `kimi-copilot.apiMode` | `platform` | Selects Kimi Platform, Kimi Code Plan, or Custom Base URL. |
 | `kimi-copilot.baseUrl` | `https://api.moonshot.ai/v1` | Used when `apiMode` is `custom`. Older installs with a custom `baseUrl` and no `apiMode` setting keep using that URL. |
-| `kimi-copilot.maxTokens` | `0` | `0` leaves the output limit to the API default. |
+| `kimi-copilot.maxTokens` | `0` | `0` uses the API default. Positive integers set `max_completion_tokens` on Platform K3 and `max_tokens` elsewhere. |
+| `kimi-copilot.promptCacheTtl` | `5m` | Platform K3 prompt cache duration. Choose `5m` or `1h`. |
 | `kimi-copilot.enableModelDiscovery` | `true` | Adds models returned by the active endpoint's `/v1/models` response when its key is set. |
 | `kimi-copilot.modelIdOverrides` | official IDs | Maps native picker IDs to alternate API IDs, primarily for compatible proxies. |
 | `kimi-copilot.debugMode` | `minimal` | `verbose` writes full request dumps. Use it only while diagnosing issues. |
@@ -160,8 +171,8 @@ When the extension sees one of those variables and no matching key is already st
 ## Development
 
 ```bash
-npm install
-npm run compile
+npm ci
+npm test
 ```
 
 Press F5 in VS Code to launch an Extension Development Host.

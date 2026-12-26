@@ -1,17 +1,30 @@
 // Thinking controls and API request parameters shared by all model catalogs.
 
 import type * as vscode from "vscode";
-import type { KimiChatRequest, KimiPreset } from "./types";
+import { KIMI_CODE_MODELS } from "./presets";
+import type { KimiChatRequest, KimiPreset, KimiReasoningEffort } from "./types";
 
-export type ReasoningEffort = "none" | "low" | "high" | "max";
+export type ReasoningEffort = "none" | KimiReasoningEffort;
+
+function thinkingOptions(preset: KimiPreset): ReasoningEffort[] {
+  const { canDisableThinking, supportsReasoningEffort, supportsPreservedThinking } = preset.capabilities;
+  if (preset.modelId === "kimi-k3.2-flash") {
+    return ["low", "medium", "high", "xhigh", "max"];
+  }
+  const values: ReasoningEffort[] = canDisableThinking ? ["none"] : [];
+  if (supportsReasoningEffort) {
+    values.push("low", "high", "max");
+  } else {
+    values.push("high");
+    if (canDisableThinking && supportsPreservedThinking && preset.modelId !== "kimi-for-coding-highspeed") {
+      values.push("max");
+    }
+  }
+  return values;
+}
 
 export function buildThinkingSchema(preset: KimiPreset): object {
-  const canDisable = preset.capabilities.canDisableThinking;
-  const values = preset.capabilities.supportsReasoningEffort
-    ? [...(canDisable ? ["none"] : []), "low", "high", "max"]
-    : canDisable
-      ? ["none", "high", "max"]
-      : ["high", "max"];
+  const values = thinkingOptions(preset);
 
   return {
     properties: {
@@ -19,28 +32,16 @@ export function buildThinkingSchema(preset: KimiPreset): object {
         type: "string",
         title: "Thinking",
         enum: values,
-        enumItemLabels: values.map((value) => labelForThinkingEffort(value as ReasoningEffort)),
-        enumDescriptions: values.map((value) =>
-          descriptionForThinkingEffort(value as ReasoningEffort, preset),
-        ),
+        enumItemLabels: values.map((value) => {
+          if (value === "high" && !preset.capabilities.supportsReasoningEffort) return "On";
+          return value === "xhigh" ? "Extra High" : value[0].toUpperCase() + value.slice(1);
+        }),
+        enumDescriptions: values.map((value) => descriptionForThinkingEffort(value, preset)),
         default: preset.capabilities.defaultReasoningEffort ?? "high",
         group: "navigation",
       },
     },
   };
-}
-
-function labelForThinkingEffort(value: ReasoningEffort): string {
-  if (value === "none") {
-    return "None";
-  }
-  if (value === "max") {
-    return "Max";
-  }
-  if (value === "low") {
-    return "Low";
-  }
-  return "High";
 }
 
 function descriptionForThinkingEffort(value: ReasoningEffort, preset: KimiPreset): string {
@@ -57,9 +58,6 @@ function descriptionForThinkingEffort(value: ReasoningEffort, preset: KimiPreset
   if (value === "max" && preset.capabilities.supportsPreservedThinking) {
     return "Enable thinking and keep previous reasoning content across turns.";
   }
-  if (value === "max") {
-    return "Enable thinking. This model does not support preserved thinking.";
-  }
   return "Enable Kimi thinking for the current request.";
 }
 
@@ -71,20 +69,19 @@ export function getConfiguredThinkingEffort(
     modelConfiguration?: { reasoningEffort?: unknown };
     configuration?: { reasoningEffort?: unknown };
   };
-  const configured =
-    rawOptions.modelConfiguration?.reasoningEffort ?? rawOptions.configuration?.reasoningEffort;
+  const configured = rawOptions.modelConfiguration?.reasoningEffort ??
+    rawOptions.configuration?.reasoningEffort ?? options.modelOptions?.reasoningEffort;
+  return normalizeEffort(preset, configured);
+}
 
-  if (configured === "none" && preset.capabilities.canDisableThinking) {
-    return "none";
-  }
-  if (configured === "low" && preset.capabilities.supportsReasoningEffort) {
-    return "low";
-  }
-  if (configured === "high") {
-    return "high";
-  }
-  if (configured === "max") {
-    return "max";
+function normalizeEffort(preset: KimiPreset, configured: unknown): ReasoningEffort {
+  const selected = thinkingOptions(preset).find((value) => value === configured);
+  if (selected) return selected;
+
+  // Kimi Code maps these inputs to its three native levels.
+  if (preset.capabilities.supportsReasoningEffort && KIMI_CODE_MODELS.some((m) => m.modelId === preset.modelId)) {
+    if (configured === "medium") return "high";
+    if (configured === "xhigh") return "max";
   }
   return preset.capabilities.defaultReasoningEffort ?? "high";
 }
@@ -94,6 +91,7 @@ export function applyThinkingConfig(
   preset: KimiPreset,
   effort: ReasoningEffort,
 ): void {
+  effort = normalizeEffort(preset, effort);
   if (effort === "none" && preset.capabilities.canDisableThinking) {
     request.thinking = { type: "disabled" };
     return;

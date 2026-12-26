@@ -1,6 +1,7 @@
 // src/presets.ts
 // Model registry and discovery merge logic for Kimi Copilot.
-// Verified 2026-10-26: https://platform.kimi.ai/docs/models
+// Verified 2026-12-26: https://platform.kimi.ai/docs/models
+// https://platform.kimi.ai/docs/guide/kimi-k3-2-flash-quickstart
 // https://www.kimi.com/code/docs/en/kimi-code/models.html
 
 import type { KimiModel, KimiPreset } from "./types";
@@ -14,8 +15,8 @@ const TOOL_LIMIT = 128;
 export type KimiModelCatalog = "platform" | "kimiCode" | "custom";
 
 export const KNOWN_KIMI_MODELS: KimiPreset[] = [
-  k31Model("kimi-k3.1-pro", "Kimi K3.1 Pro", "platform"),
-  k31Model("kimi-k3.1-pro-highspeed", "Kimi K3.1 Pro Highspeed", "platform"),
+  reasoningModel("kimi-k3.1-pro", "Kimi K3.1 Pro", "platform"),
+  reasoningModel("kimi-k3.1-pro-highspeed", "Kimi K3.1 Pro Highspeed", "platform"),
   {
     presetId: "kimi-k3",
     displayName: "Kimi K3",
@@ -38,6 +39,11 @@ export const KNOWN_KIMI_MODELS: KimiPreset[] = [
       defaultReasoningEffort: "max",
     },
   },
+];
+
+// Platform Flash is access-restricted. Only older accounts still have K2 access.
+const PLATFORM_ACCOUNT_MODELS: KimiPreset[] = [
+  reasoningModel("kimi-k3.2-flash", "Kimi K3.2 Flash", "platform"),
   {
     presetId: "kimi-k2.7-code",
     displayName: "Kimi K2.7 Code",
@@ -104,15 +110,16 @@ export const KNOWN_KIMI_MODELS: KimiPreset[] = [
 ];
 
 export const KIMI_CODE_MODELS: KimiPreset[] = [
-  k31Model("k3.1-pro", "Kimi K3.1 Pro", "kimiCode"),
-  k31Model("k3.1-pro-highspeed", "Kimi K3.1 Pro Highspeed", "kimiCode"),
+  reasoningModel("k3.2-flash", "Kimi K3.2 Flash", "kimiCode"),
+  reasoningModel("k3.1-pro", "Kimi K3.1 Pro", "kimiCode"),
+  reasoningModel("k3.1-pro-highspeed", "Kimi K3.1 Pro Highspeed", "kimiCode"),
   {
     presetId: "k3",
     displayName: "Kimi K3",
     modelId: "k3",
     family: "kimi",
     version: "k3-code",
-    detail: "Kimi Code K3 with up to 1M context",
+    detail: "Retiring soon · Kimi Code K3 with up to 1M context",
     tooltip: "Kimi K3 through the Kimi Code plan. Requires Plus / Moderato or above; 1M context requires Pro / Allegretto or above. Disabling thinking routes to K2.8 Preview.",
     contextLength: KIMI_K3_CONTEXT,
     maxInputTokens: KIMI_K3_CONTEXT,
@@ -134,7 +141,7 @@ export const KIMI_CODE_MODELS: KimiPreset[] = [
     modelId: "k3-256k",
     family: "kimi",
     version: "k3-256k-code",
-    detail: "Kimi Code K3 with a fixed 256K context",
+    detail: "Retiring soon · Kimi Code K3 with a fixed 256K context",
     tooltip: "Kimi K3 256K through the Kimi Code plan. Requires Plus / Moderato or above and does not support video input. Disabling thinking routes to K2.8 Preview.",
     contextLength: KIMI_CONTEXT,
     maxInputTokens: KIMI_CONTEXT,
@@ -142,6 +149,7 @@ export const KIMI_CODE_MODELS: KimiPreset[] = [
     capabilities: {
       toolCalling: TOOL_LIMIT,
       imageInput: true,
+      videoInput: false,
       thinking: true,
       canDisableThinking: true,
       supportsPreservedThinking: true,
@@ -210,7 +218,9 @@ export function mergeDiscoveredModels(
       continue;
     }
 
-    const known = byId.get(model.id);
+    const known = byId.get(model.id) ?? (catalog === "platform"
+      ? PLATFORM_ACCOUNT_MODELS.find((preset) => preset.modelId === model.id)
+      : undefined);
     if (known) {
       const contextLength = validContextLength(model.context_length, known.contextLength);
       byId.set(model.id, {
@@ -218,6 +228,11 @@ export function mergeDiscoveredModels(
         contextLength,
         maxInputTokens: contextLength,
         maxOutputTokens: Math.min(known.maxOutputTokens, contextLength),
+        capabilities: {
+          ...known.capabilities,
+          imageInput: known.capabilities.imageInput && model.supports_image_in !== false,
+          videoInput: known.capabilities.videoInput !== false && model.supports_video_in !== false,
+        },
       });
       continue;
     }
@@ -230,32 +245,38 @@ export function mergeDiscoveredModels(
 
 export function getKnownModelIdOverrides(): Record<string, string> {
   return Object.fromEntries(
-    [...KNOWN_KIMI_MODELS, ...KIMI_CODE_MODELS].map((model) => [model.presetId, model.modelId]),
+    bundledModels("custom").map((model) => [model.presetId, model.modelId]),
   );
 }
 
-export function supportsThinking(preset: KimiPreset): boolean {
-  return preset.capabilities.thinking;
+export function hasThinkingControl(preset: KimiPreset): boolean {
+  return preset.capabilities.canDisableThinking || preset.capabilities.supportsReasoningEffort;
 }
 
-function k31Model(id: string, name: string, catalog: KimiModelCatalog): KimiPreset {
+function reasoningModel(id: string, name: string, catalog: "platform" | "kimiCode"): KimiPreset {
   const highspeed = id.endsWith("-highspeed");
+  const flash = id.endsWith("-flash");
+  const plan = flash ? "Requires Plus / Andante or above."
+    : highspeed ? "Requires Pro / Allegretto or above."
+    : "Requires Plus / Moderato or above. 1M context requires Pro / Allegretto or above.";
   return {
     presetId: id,
     displayName: name,
     modelId: id,
     family: "kimi",
     version: id.replace(/^kimi-/, ""),
-    detail: highspeed ? "High-speed flagship with 1M context and vision" : "Latest flagship with 1M context and vision",
+    detail: flash ? "Fast everyday tasks with 1M context and vision"
+      : highspeed ? "High-speed flagship with 1M context and vision" : "Latest flagship with 1M context and vision",
     tooltip: catalog === "platform"
       ? `${name} with 1M context, vision, tools, and always-on reasoning.`
-      : `${name} through Kimi Code. ${highspeed ? "Requires Pro / Allegretto or above." : "Requires Plus / Moderato or above; 1M context requires Pro / Allegretto or above."} Thinking cannot be disabled.`,
+      : `${name} through Kimi Code. ${plan} Thinking cannot be disabled.`,
     contextLength: KIMI_K3_CONTEXT,
     maxInputTokens: KIMI_K3_CONTEXT,
     maxOutputTokens: KIMI_K3_CONTEXT,
     capabilities: {
       toolCalling: TOOL_LIMIT,
       imageInput: true,
+      videoInput: true,
       thinking: true,
       canDisableThinking: false,
       supportsPreservedThinking: true,
@@ -273,19 +294,19 @@ function bundledModels(catalog: KimiModelCatalog): KimiPreset[] {
   if (catalog === "kimiCode") {
     return KIMI_CODE_MODELS;
   }
-  return [...KNOWN_KIMI_MODELS, ...KIMI_CODE_MODELS];
+  return [...KNOWN_KIMI_MODELS, ...PLATFORM_ACCOUNT_MODELS, ...KIMI_CODE_MODELS];
 }
 
 function presetFromUnknownModel(model: KimiModel, catalog: KimiModelCatalog): KimiPreset {
   const id = model.id;
   const contextLength = validContextLength(model.context_length, KIMI_CONTEXT);
   const isK3 = /^(?:kimi-)?k3(?:$|[.-])/i.test(id);
-  const isK31 = /^(?:kimi-)?k3\.1(?:$|-)/i.test(id);
+  const alwaysReasons = /^(?:kimi-)?k3\.(?:1|2)(?:$|-)/i.test(id);
   const isK27Code = /k2\.7-code|kimi-for-coding-highspeed/i.test(id);
   const isK28 = id === KIMI_CODE_MODEL_ID;
   const reasoning = model.supports_reasoning ?? /k[23]|thinking|reason/i.test(id);
-  const imageInput = (model.supports_image_in ?? /vision|k2\.[5-9]|k3/i.test(id)) || model.supports_video_in === true;
-  const canDisableThinking = reasoning && !isK31 && (catalog === "kimiCode" || (!isK3 && !isK27Code));
+  const imageInput = model.supports_image_in ?? /vision|k2\.[5-9]|k3/i.test(id);
+  const canDisableThinking = reasoning && !alwaysReasons && (catalog === "kimiCode" || (!isK3 && !isK27Code));
 
   return {
     presetId: id,
@@ -301,6 +322,7 @@ function presetFromUnknownModel(model: KimiModel, catalog: KimiModelCatalog): Ki
     capabilities: {
       toolCalling: reasoning ? TOOL_LIMIT : false,
       imageInput,
+      videoInput: model.supports_video_in,
       thinking: reasoning,
       canDisableThinking,
       supportsPreservedThinking: reasoning && (/k2\.6|k2\.7-code/i.test(id) || isK3 || isK28),
@@ -337,6 +359,8 @@ function isDeprecatedModel(id: string): boolean {
 
 function sortRank(model: KimiPreset): number {
   const order = [
+    "kimi-k3.2-flash",
+    "k3.2-flash",
     "kimi-k3.1-pro",
     "k3.1-pro",
     "kimi-k3.1-pro-highspeed",

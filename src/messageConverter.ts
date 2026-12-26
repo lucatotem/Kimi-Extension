@@ -3,6 +3,7 @@
 
 import * as vscode from "vscode";
 import type {
+  KimiCapabilities,
   KimiContentPart,
   KimiMessage,
   KimiMessageContent,
@@ -15,6 +16,7 @@ const SYSTEM_ROLE = 3;
 
 interface ConvertOptions {
   includeReasoning: boolean;
+  capabilities: KimiCapabilities;
 }
 
 interface ToolResultMessage {
@@ -59,7 +61,7 @@ export function convertMessages(
           content: extractToolResultContent(part),
         });
       } else if (isDataPart(part)) {
-        appendDataPart(part, contentParts);
+        appendDataPart(part, contentParts, options.capabilities);
       } else if (isStringValuePart(part)) {
         appendText(part.value, contentParts);
         textContent += part.value;
@@ -155,8 +157,15 @@ function appendText(text: string, parts: KimiContentPart[]): void {
   }
 }
 
-function appendDataPart(part: vscode.LanguageModelDataPart, parts: KimiContentPart[]): void {
+function appendDataPart(
+  part: vscode.LanguageModelDataPart,
+  parts: KimiContentPart[],
+  capabilities: KimiCapabilities,
+): void {
   if (part.mimeType.startsWith("image/")) {
+    if (!capabilities.imageInput) {
+      throw new Error("The selected Kimi model does not support image input. Choose a vision model or remove the image.");
+    }
     parts.push({
       type: "image_url",
       image_url: { url: dataUrl(part.mimeType, part.data) },
@@ -165,6 +174,9 @@ function appendDataPart(part: vscode.LanguageModelDataPart, parts: KimiContentPa
   }
 
   if (part.mimeType.startsWith("video/")) {
+    if (capabilities.videoInput === false) {
+      throw new Error("The selected Kimi model does not support video input. Choose a video-capable model or remove the video.");
+    }
     parts.push({
       type: "video_url",
       video_url: { url: dataUrl(part.mimeType, part.data) },

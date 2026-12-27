@@ -24,7 +24,7 @@ import {
 import {
   getKnownModelIdOverrides,
   mergeDiscoveredModels,
-  supportsThinking,
+  hasThinkingControl,
   type KimiModelCatalog,
 } from "./presets";
 import type { KimiChatRequest, KimiPreset, KimiUsage } from "./types";
@@ -291,6 +291,7 @@ export class KimiChatProvider implements vscode.LanguageModelChatProvider {
 
     const kimiMessages = convertMessages(messages, {
       includeReasoning: thinkingEnabled,
+      capabilities: preset.capabilities,
     });
 
     if (kimiMessages.length === 0) {
@@ -311,7 +312,24 @@ export class KimiChatProvider implements vscode.LanguageModelChatProvider {
     };
 
     const maxTokens = getMaxTokens();
-    if (maxTokens) {
+    const platform = isKimiPlatformBaseUrl(baseUrl);
+    if (platform) {
+      request.stream_options = { include_usage: true };
+    }
+
+    // These options are specific to Platform K3. Code and compatible proxies
+    // may reject the same fields, even when they host a model with a similar ID.
+    if (platform && /^kimi-k3(?:$|[.-])/.test(request.model)) {
+      if (tools?.length && options.toolMode === vscode.LanguageModelChatToolMode.Required) {
+        request.tool_choice = "required";
+      }
+      if (getConfigValue<string>("promptCacheTtl", "5m") === "1h") {
+        request.prompt_cache_options = { mode: "implicit", ttl: "1h" };
+      }
+      if (maxTokens) {
+        request.max_completion_tokens = maxTokens;
+      }
+    } else if (maxTokens) {
       request.max_tokens = maxTokens;
     }
 
@@ -475,8 +493,11 @@ export class KimiChatProvider implements vscode.LanguageModelChatProvider {
           apiModel: request.model,
           messages: request.messages.length,
           tools: request.tools?.length ?? 0,
-          maxTokens: request.max_tokens ?? "api-default",
-          thinking: request.thinking ?? (preset.capabilities.alwaysThinking ? "always-on" : "off"),
+          maxTokens: request.max_completion_tokens ?? request.max_tokens ?? "api-default",
+          promptCacheTtl: request.prompt_cache_options?.ttl,
+          toolChoice: request.tool_choice,
+          thinking: request.thinking ?? (preset.capabilities.alwaysThinking
+            ? "always-on" : request.reasoning_effort ? "on" : "off"),
           reasoningEffort,
         },
         null,
@@ -558,7 +579,7 @@ function extraModelInfo(preset: KimiPreset, hasApiKey: boolean): Record<string, 
   return {
     isUserSelectable: true,
     statusIcon: hasApiKey ? undefined : new vscode.ThemeIcon("warning"),
-    ...(supportsThinking(preset) ? { configurationSchema: buildThinkingSchema(preset) } : {}),
+    ...(hasThinkingControl(preset) ? { configurationSchema: buildThinkingSchema(preset) } : {}),
   };
 }
 
@@ -593,8 +614,11 @@ function reportUsage(
       completion_tokens: usage.completion_tokens ?? 0,
       total_tokens: usage.total_tokens ?? 0,
       prompt_tokens_details: {
-        cached_tokens: usage.prompt_cache_hit_tokens ?? 0,
+        cached_tokens: usage.prompt_tokens_details?.cached_tokens ??
+          usage.cached_tokens ?? usage.prompt_cache_hit_tokens ?? 0,
+        cache_write_tokens: usage.prompt_tokens_details?.cache_write_tokens,
       },
+      completion_tokens_details: usage.completion_tokens_details,
     };
     progress.report(
       new vscode.LanguageModelDataPart(
@@ -621,8 +645,8 @@ function getBaseUrl(): string {
 }
 
 function getMaxTokens(): number | undefined {
-  const value = getConfigValue("maxTokens", 0);
-  return value > 0 ? value : undefined;
+  const value = getConfigValue<number>("maxTokens", 0);
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
 function getEnableModelDiscovery(): boolean {

@@ -3,7 +3,7 @@
   "displayName": "Kimi for Copilot Chat",
   "description": "Use the latest Kimi models in Copilot Chat with BYOK, adjustable reasoning, vision, and agent tools.",
   "icon": "resources/icon.png",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "publisher": "ivanray",
   "repository": {
     "type": "git",
@@ -106,7 +106,7 @@
           ],
           "markdownEnumDescriptions": [
             "Use the Kimi/Moonshot Open Platform endpoint `https://api.moonshot.ai/v1` with the regular Kimi API key.",
-            "Use the Kimi Code endpoint `https://api.kimi.com/coding/v1` with its separate API key and native K3.1 Pro, K3, K2.8 Preview, or K2.7 Code Highspeed model IDs.",
+            "Use the Kimi Code endpoint `https://api.kimi.com/coding/v1` with its separate API key and native models, including K3.2 Flash and K3.1 Pro.",
             "Use `kimi-copilot.baseUrl` for compatible proxies or manually configured endpoints."
           ],
           "markdownDescription": "Select which Kimi-compatible API this extension should use. Existing pay-as-you-go keys are kept separate from Kimi Code keys."
@@ -117,19 +117,28 @@
           "description": "Base URL for Custom API Mode. Existing installs with a customized baseUrl and no apiMode setting continue to use the customized URL."
         },
         "kimi-copilot.maxTokens": {
-          "type": "number",
+          "type": "integer",
           "default": 0,
           "minimum": 0,
           "description": "Max output tokens to request. 0 uses the API default."
         },
+        "kimi-copilot.promptCacheTtl": {
+          "type": "string",
+          "enum": ["5m", "1h"],
+          "default": "5m",
+          "enumItemLabels": ["5 minutes", "1 hour"],
+          "description": "How long Kimi Platform K3 models cache repeated prompt prefixes. The 1-hour tier has a higher cache write price. Does not affect Kimi Code or third-party proxies."
+        },
         "kimi-copilot.enableModelDiscovery": {
           "type": "boolean",
           "default": true,
-          "description": "Fetch /v1/models when an API key is configured and merge discovered models into the picker. Retired models are excluded on official endpoints."
+          "description": "Fetch /v1/models when an API key is configured. On Kimi Platform, this enables account-specific models such as K3.2 Flash and legacy K2 models when available."
         },
         "kimi-copilot.modelIdOverrides": {
           "type": "object",
           "default": {
+            "kimi-k3.2-flash": "kimi-k3.2-flash",
+            "k3.2-flash": "k3.2-flash",
             "kimi-k3.1-pro": "kimi-k3.1-pro",
             "kimi-k3.1-pro-highspeed": "kimi-k3.1-pro-highspeed",
             "k3.1-pro": "k3.1-pro",
@@ -174,7 +183,7 @@
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
-    "test": "npm run compile && node --test test/*.test.js",
+    "test": "npm run compile && node --test",
     "watch": "tsc -watch -p ./",
     "lint": "eslint src --ext ts"
   },
